@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="ko" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>뉴스에디터 - 기사 교정 도구</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script>
+tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['Noto Sans KR', 'sans-serif'],
+        mono: ['Noto Sans KR', 'monospace'],
+      }
+    }
+  }
+}
+</script>
+<style>
+  * { font-family: 'Noto Sans KR', sans-serif; }
+  .tab-fade-enter { animation: fadeIn 0.25s ease-out; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes pulse-highlight { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+  .pulse-anim { animation: pulse-highlight 1s ease-in-out infinite; }
+  .correction-mark { cursor: pointer; border-radius: 2px; padding: 0 2px; transition: all 0.15s; }
+  .correction-mark:hover { filter: brightness(0.9); }
+  .bar-animate { transition: width 0.6s ease-out; }
+  .toast-enter { animation: toastIn 0.3s ease-out; }
+  .toast-exit { animation: toastOut 0.3s ease-in forwards; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes toastOut { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(20px); } }
+  .card-expand { transition: max-height 0.3s ease-out, padding 0.2s ease-out; overflow: hidden; }
+  .dark .highlight-p1 { background: rgba(239,68,68,0.25); }
+  .dark .highlight-p2 { background: rgba(249,115,22,0.25); }
+  .dark .highlight-p3 { background: rgba(234,179,8,0.25); }
+  .dark .highlight-p4 { background: rgba(59,130,246,0.25); }
+  .highlight-p1 { background: #fee2e2; }
+  .highlight-p2 { background: #ffedd5; }
+  .highlight-p3 { background: #fef9c3; }
+  .highlight-p4 { background: #dbeafe; }
+  textarea:focus { outline: none; }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 3px; }
+  .dark ::-webkit-scrollbar-thumb { background: #475569; }
+  .guide-section.active-guide { background: rgba(99,102,241,0.1); border-left: 3px solid #4f46e5; }
+  .dark .guide-section.active-guide { background: rgba(99,102,241,0.15); }
+</style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 transition-colors duration-300 min-h-screen">
+
+<!-- Toast Container -->
+<div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2"></div>
+
+<!-- Header -->
+<header class="sticky top-0 z-40 bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-700">
+  <div class="max-w-screen-xl mx-auto px-4 sm:px-6">
+    <div class="flex items-center justify-between h-14">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center">
+          <i data-lucide="pen-line" class="w-4 h-4 text-white"></i>
+        </div>
+        <span class="text-lg font-bold tracking-tight">뉴스에디터</span>
+      </div>
+      <nav class="flex items-center gap-1" id="tab-nav">
+        <button data-tab="editor" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-lg transition-colors text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30">
+          <span class="hidden sm:inline">기사 교정</span>
+          <i data-lucide="file-edit" class="w-4 h-4 sm:hidden"></i>
+        </button>
+        <button data-tab="dashboard" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-lg transition-colors text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50">
+          <span class="hidden sm:inline">학습 대시보드</span>
+          <i data-lucide="bar-chart-3" class="w-4 h-4 sm:hidden"></i>
+        </button>
+        <button data-tab="guide" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-lg transition-colors text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50">
+          <span class="hidden sm:inline">가이드</span>
+          <i data-lucide="book-open" class="w-4 h-4 sm:hidden"></i>
+        </button>
+      </nav>
+      <button id="dark-toggle" class="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors" title="다크모드 전환">
+        <i data-lucide="sun" class="w-5 h-5 dark:hidden"></i>
+        <i data-lucide="moon" class="w-5 h-5 hidden dark:block"></i>
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- Main Content -->
+<main class="max-w-screen-xl mx-auto px-4 sm:px-6 py-6">
+
+  <!-- Tab 1: Editor -->
+  <section id="tab-editor" class="tab-content tab-fade-enter">
+    <!-- Input State -->
+    <div id="editor-input-state">
+      <div class="flex flex-col lg:flex-row gap-6">
+        <!-- Left: Input -->
+        <div class="flex-1 lg:w-3/5">
+          <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+            <div class="px-5 py-3 border-b border-slate-200 dark:border-slate-700 flex items-center gap-2">
+              <i data-lucide="file-text" class="w-4 h-4 text-slate-400"></i>
+              <span class="text-sm font-medium text-slate-600 dark:text-slate-300">기사 원문</span>
+              <span id="char-count-live" class="ml-auto text-xs text-slate-400">0자</span>
+            </div>
+            <textarea id="article-input"
+              class="w-full h-80 lg:h-[480px] px-5 py-4 text-[15px] leading-relaxed bg-transparent resize-none placeholder:text-slate-400 dark:placeholder:text-slate-500 font-mono"
+              placeholder="교정할 기사를 입력하세요.
+
+예시:
+정부는 올해 경제성장률 전망치를 2.6%에서 2.2%로 하향 조정했는데, 이는 글로벌 공급망 교란과 원자재 가격 상승, 그리고 주요국의 긴축 통화정책에 따른 수출 둔화가 겹친 결과이며...
+
+기사를 붙여넣고 '분석하기' 버튼을 눌러주세요."></textarea>
+          </div>
+          <button id="analyze-btn"
+            class="mt-4 w-full sm:w-auto px-8 py-3 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold rounded-xl shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/30 transition-all text-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+            <i data-lucide="search" class="w-4 h-4"></i>
+            분석하기
+          </button>
+        </div>
+        <!-- Right: Empty State -->
+        <div class="flex-1 lg:w-2/5">
+          <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm h-full flex flex-col items-center justify-center p-10 text-center min-h-[320px]">
+            <div class="w-16 h-16 bg-slate-100 dark:bg-slate-700 rounded-2xl flex items-center justify-center mb-4">
+              <i data-lucide="scan-search" class="w-8 h-8 text-slate-300 dark:text-slate-500"></i>
+            </div>
+            <p class="text-slate-500 dark:text-slate-400 font-medium mb-1">분석 결과가 여기에 표시됩니다</p>
+            <p class="text-sm text-slate-400 dark:text-slate-500">기사를 입력하고 분석하기 버튼을 눌러주세요</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Loading State -->
+    <div id="editor-loading-state" class="hidden">
+      <div class="flex items-center justify-center py-32">
+        <div class="text-center">
+          <div class="w-12 h-12 border-4 border-indigo-200 dark:border-indigo-800 border-t-indigo-600 rounded-full animate-spin mx-auto mb-4"></div>
+          <p class="text-slate-600 dark:text-slate-300 font-medium">기사를 분석하고 있습니다...</p>
+          <p class="text-sm text-slate-400 dark:text-slate-500 mt-1">문법, 구조, 문체, 윤리 검사 진행 중</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result State -->
+    <div id="editor-result-state" class="hidden">
+      <div class="flex flex-col lg:flex-row gap-6">
+        <!-- Left: Highlighted Article -->
+        <div class="flex-1 lg:w-3/5">
+          <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+            <div class="px-5 py-3 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <i data-lucide="file-check" class="w-4 h-4 text-slate-400"></i>
+                <span class="text-sm font-medium text-slate-600 dark:text-slate-300">교정 결과</span>
+              </div>
+              <button id="back-to-edit" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
+                <i data-lucide="arrow-left" class="w-3 h-3"></i> 다시 편집
+              </button>
+            </div>
+            <div id="highlighted-article" class="px-5 py-4 text-[15px] leading-relaxed font-mono min-h-[400px] whitespace-pre-wrap"></div>
+          </div>
+          <!-- Article Stats Bar -->
+          <div id="article-stats-bar" class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-center">
+              <div class="text-xs text-slate-400 mb-0.5">글자수</div>
+              <div id="stat-chars" class="text-lg font-bold text-slate-700 dark:text-slate-200">0</div>
+            </div>
+            <div class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-center">
+              <div class="text-xs text-slate-400 mb-0.5">문장수</div>
+              <div id="stat-sentences" class="text-lg font-bold text-slate-700 dark:text-slate-200">0</div>
+            </div>
+            <div class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-center">
+              <div class="text-xs text-slate-400 mb-0.5">평균 문장 길이</div>
+              <div id="stat-avg-len" class="text-lg font-bold text-slate-700 dark:text-slate-200">0자</div>
+            </div>
+            <div class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-center">
+              <div class="text-xs text-slate-400 mb-0.5">단락수</div>
+              <div id="stat-paragraphs" class="text-lg font-bold text-slate-700 dark:text-slate-200">0</div>
+            </div>
+          </div>
+        </div>
+        <!-- Right: Corrections Panel -->
+        <div class="flex-1 lg:w-2/5 flex flex-col gap-4">
+          <!-- Summary -->
+          <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-4">
+            <div class="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">수정 요약</div>
+            <div class="grid grid-cols-4 gap-2">
+              <div class="text-center">
+                <div class="w-8 h-8 mx-auto rounded-lg bg-red-100 dark:bg-red-900/30 flex items-center justify-center mb-1">
+                  <i data-lucide="alert-circle" class="w-4 h-4 text-red-500"></i>
+                </div>
+                <div id="summary-p1" class="text-lg font-bold text-red-600 dark:text-red-400">0</div>
+                <div class="text-[10px] text-slate-400">절대 수정</div>
+              </div>
+              <div class="text-center">
+                <div class="w-8 h-8 mx-auto rounded-lg bg-orange-100 dark:bg-orange-900/30 flex items-center justify-center mb-1">
+                  <i data-lucide="alert-triangle" class="w-4 h-4 text-orange-500"></i>
+                </div>
+                <div id="summary-p2" class="text-lg font-bold text-orange-600 dark:text-orange-400">0</div>
+                <div class="text-[10px] text-slate-400">강력 권고</div>
+              </div>
+              <div class="text-center">
+                <div class="w-8 h-8 mx-auto rounded-lg bg-yellow-100 dark:bg-yellow-900/30 flex items-center justify-center mb-1">
+                  <i data-lucide="info" class="w-4 h-4 text-yellow-500"></i>
+                </div>
+                <div id="summary-p3" class="text-lg font-bold text-yellow-600 dark:text-yellow-400">0</div>
+                <div class="text-[10px] text-slate-400">권고</div>
+              </div>
+              <div class="text-center">
+                <div class="w-8 h-8 mx-auto rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center mb-1">
+                  <i data-lucide="lightbulb" class="w-4 h-4 text-blue-500"></i>
+                </div>
+                <div id="summary-p4" class="text-lg font-bold text-blue-600 dark:text-blue-400">0</div>
+                <div class="text-[10px] text-slate-400">선택</div>
+              </div>
+            </div>
+          </div>
+          <!-- Corrections List -->
+          <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex-1 overflow-hidden flex flex-col">
+            <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <span class="text-sm font-semibold text-slate-700 dark:text-slate-200">수정 사항</span>
+              <span id="corrections-total" class="text-xs text-slate-400">총 0건</span>
+            </div>
+            <div id="corrections-list" class="flex-1 overflow-y-auto p-3 space-y-2 max-h-[500px]">
+              <!-- Correction cards rendered here -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 2: Dashboard -->
+  <section id="tab-dashboard" class="tab-content hidden">
+    <div class="tab-fade-enter">
+      <!-- Overview Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-5">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-indigo-100 dark:bg-indigo-900/30 rounded-xl flex items-center justify-center">
+              <i data-lucide="file-scan" class="w-5 h-5 text-indigo-600 dark:text-indigo-400"></i>
+            </div>
+            <div>
+              <div class="text-2xl font-bold" id="dash-total-analyses">0</div>
+              <div class="text-xs text-slate-400">총 분석 건수</div>
+            </div>
+          </div>
+        </div>
+        <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-5">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-emerald-100 dark:bg-emerald-900/30 rounded-xl flex items-center justify-center">
+              <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600 dark:text-emerald-400"></i>
+            </div>
+            <div>
+              <div class="text-2xl font-bold" id="dash-total-corrections">0</div>
+              <div class="text-xs text-slate-400">총 교정 건수</div>
+            </div>
+          </div>
+        </div>
+        <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-5">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-amber-100 dark:bg-amber-900/30 rounded-xl flex items-center justify-center">
+              <i data-lucide="trending-up" class="w-5 h-5 text-amber-600 dark:text-amber-400"></i>
+            </div>
+            <div>
+              <div class="text-2xl font-bold" id="dash-improvement">0%</div>
+              <div class="text-xs text-slate-400">개선율</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        <!-- Top Issues -->
+        <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-5">
+          <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-4 flex items-center gap-2">
+            <i data-lucide="list-ordered" class="w-4 h-4 text-slate-400"></i>
+            자주 틀리는 유형 Top 5
+          </h3>
+          <div id="top-issues" class="space-y-3">
+            <div class="text-center py-8 text-sm text-slate-400">분석 데이터가 없습니다</div>
+          </div>
+        </div>
+        <!-- Category Scores -->
+        <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-5">
+          <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-4 flex items-center gap-2">
+            <i data-lucide="target" class="w-4 h-4 text-slate-400"></i>
+            영역별 점수
+          </h3>
+          <div id="category-scores" class="space-y-4">
+            <div class="score-bar">
+              <div class="flex justify-between text-sm mb-1">
+                <span class="text-slate-600 dark:text-slate-300">문법</span>
+                <span class="font-medium" id="score-grammar">0점</span>
+              </div>
+              <div class="h-2.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                <div id="bar-grammar" class="h-full bg-indigo-500 rounded-full bar-animate" style="width:0%"></div>
+              </div>
+            </div>
+            <div class="score-bar">
+              <div class="flex justify-between text-sm mb-1">
+                <span class="text-slate-600 dark:text-slate-300">구조</span>
+                <span class="font-medium" id="score-structure">0점</span>
+              </div>
+              <div class="h-2.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                <div id="bar-structure" class="h-full bg-emerald-500 rounded-full bar-animate" style="width:0%"></div>
+              </div>
+            </div>
+            <div class="score-bar">
+              <div class="flex justify-between text-sm mb-1">
+                <span class="text-slate-600 dark:text-slate-300">문체</span>
+                <span class="font-medium" id="score-style">0점</span>
+              </div>
+              <div class="h-2.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                <div id="bar-style" class="h-full bg-amber-500 rounded-full bar-animate" style="width:0%"></div>
+              </div>
+            </div>
+            <div class="score-bar">
+              <div class="flex justify-between text-sm mb-1">
+                <span class="text-slate-600 dark:text-slate-300">윤리</span>
+                <span class="font-medium" id="score-ethics">0점</span>
+              </div>
+              <div class="h-2.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                <div id="bar-ethics" class="h-full bg-rose-500 rounded-full bar-animate" style="width:0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        <!-- Recent Trend -->
+        <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-5">
+          <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-4 flex items-center gap-2">
+            <i data-lucide="activity" class="w-4 h-4 text-slate-400"></i>
+            최근 분석 추이
+          </h3>
+          <div id="trend-chart" class="h-40 flex items-end gap-2 px-2">
+            <div class="text-center w-full py-8 text-sm text-slate-400">분석 데이터가 없습니다</div>
+          </div>
+        </div>
+        <!-- Badges -->
+        <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-5">
+          <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-4 flex items-center gap-2">
+            <i data-lucide="award" class="w-4 h-4 text-slate-400"></i>
+            획득한 뱃지
+          </h3>
+          <div id="badges-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-3">
+            <div class="text-center py-8 col-span-full text-sm text-slate-400">뱃지가 없습니다</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex gap-3 justify-end">
+        <button id="export-btn" class="px-4 py-2 text-sm font-medium border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors flex items-center gap-2">
+          <i data-lucide="download" class="w-4 h-4"></i> 데이터 내보내기
+        </button>
+        <button id="reset-btn" class="px-4 py-2 text-sm font-medium border border-red-300 dark:border-red-800 text-red-600 dark:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors flex items-center gap-2">
+          <i data-lucide="trash-2" class="w-4 h-4"></i> 데이터 초기화
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 3: Guide -->
+  <section id="tab-guide" class="tab-content hidden">
+    <div class="tab-fade-enter">
+      <div class="flex flex-col lg:flex-row gap-6">
+        <!-- Sidebar -->
+        <div class="lg:w-64 shrink-0">
+          <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-4 lg:sticky lg:top-20">
+            <div class="relative mb-3">
+              <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+              <input id="guide-search" type="text" placeholder="가이드 검색..." class="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all">
+            </div>
+            <nav id="guide-toc" class="space-y-0.5 text-sm max-h-[60vh] overflow-y-auto">
+              <div class="font-semibold text-xs text-slate-400 uppercase tracking-wider mt-2 mb-1 px-2">Part 1: 보편적 교정</div>
+              <a href="#" data-section="grammar" class="guide-toc-link block px-2 py-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">1. 문법/맞춤법/어법</a>
+              <a href="#" data-section="structure" class="guide-toc-link block px-2 py-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">2. 기사 구조</a>
+              <a href="#" data-section="style" class="guide-toc-link block px-2 py-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">3. 문체와 표현</a>
+              <a href="#" data-section="ethics" class="guide-toc-link block px-2 py-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">4. 보도 윤리</a>
+              <div class="font-semibold text-xs text-slate-400 uppercase tracking-wider mt-3 mb-1 px-2">Part 2: 개인 스타일</div>
+              <a href="#" data-section="boundary" class="guide-toc-link block px-2 py-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">5. 스타일과 오류 경계</a>
+              <a href="#" data-section="collaboration" class="guide-toc-link block px-2 py-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">6. 편집자와 협업</a>
+              <a href="#" data-section="genre" class="guide-toc-link block px-2 py-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">7. 장르별 스타일</a>
+              <a href="#" data-section="voice" class="guide-toc-link block px-2 py-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">8. 문체 발전</a>
+            </nav>
+          </div>
+        </div>
+        <!-- Main Guide Content -->
+        <div class="flex-1 min-w-0">
+          <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+            <div id="guide-content" class="p-6 lg:p-8 prose-slate max-w-none">
+              <!-- Guide sections rendered by JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+// ==================== Mock Modules ====================
+window.ArticleEngine = {
+  analyzeArticle: function(text) {
+    return { corrections: [], stats: { total: 0, byPriority: {}, byCategory: {} }, articleStats: {} };
+  }
+};
+
+window.LearningModule = {
+  saveSession: function(result) {},
+  getDashboardData: function() {
+    return { overview: {}, topIssues: [], categoryScores: {}, recentTrend: [], badges: [] };
+  },
+  resetData: function() {},
+  exportData: function() { return '{}'; }
+};
+
+// ==================== App State ====================
+const state = {
+  currentTab: 'editor',
+  analysisResult: null,
+  expandedCard: null
+};
+
+// ==================== Dark Mode ====================
+(function initDark() {
+  const saved = localStorage.getItem('newseditor-dark');
+  if (saved === 'true' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+    document.documentElement.classList.add('dark');
+  }
+})();
+
+document.getElementById('dark-toggle').addEventListener('click', () => {
+  document.documentElement.classList.toggle('dark');
+  localStorage.setItem('newseditor-dark', document.documentElement.classList.contains('dark'));
+});
+
+// ==================== Tab Navigation ====================
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
+
+function switchTab(tab) {
+  state.currentTab = tab;
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+  document.getElementById('tab-' + tab).classList.remove('hidden');
+  // Re-trigger animation
+  const content = document.getElementById('tab-' + tab).querySelector('.tab-fade-enter');
+  if (content) {
+    content.classList.remove('tab-fade-enter');
+    void content.offsetWidth;
+    content.classList.add('tab-fade-enter');
+  }
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    if (b.dataset.tab === tab) {
+      b.className = 'tab-btn px-3 py-1.5 text-sm font-medium rounded-lg transition-colors text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30';
+    } else {
+      b.className = 'tab-btn px-3 py-1.5 text-sm font-medium rounded-lg transition-colors text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50';
+    }
+  });
+  if (tab === 'dashboard') refreshDashboard();
+  if (tab === 'guide') renderGuide();
+}
+
+// ==================== Live Char Count ====================
+document.getElementById('article-input').addEventListener('input', function() {
+  document.getElementById('char-count-live').textContent = this.value.length + '자';
+});
+
+// ==================== Analysis ====================
+document.getElementById('analyze-btn').addEventListener('click', startAnalysis);
+
+function startAnalysis() {
+  const text = document.getElementById('article-input').value.trim();
+  if (!text) {
+    showToast('기사를 입력해주세요.', 'warning');
+    return;
+  }
+
+  // Show loading
+  document.getElementById('editor-input-state').classList.add('hidden');
+  document.getElementById('editor-result-state').classList.add('hidden');
+  document.getElementById('editor-loading-state').classList.remove('hidden');
+
+  // Simulate async analysis
+  setTimeout(() => {
+    const result = window.ArticleEngine.analyzeArticle(text);
+    state.analysisResult = result;
+
+    // Save to learning module
+    window.LearningModule.saveSession(result);
+
+    renderResults(text, result);
+
+    document.getElementById('editor-loading-state').classList.add('hidden');
+    document.getElementById('editor-result-state').classList.remove('hidden');
+  }, 800);
+}
+
+document.getElementById('back-to-edit').addEventListener('click', () => {
+  document.getElementById('editor-result-state').classList.add('hidden');
+  document.getElementById('editor-input-state').classList.remove('hidden');
+});
+
+function renderResults(text, result) {
+  const corrections = result.corrections || [];
+  const articleStats = result.articleStats || {};
+  const stats = result.stats || {};
+
+  // Article stats
+  document.getElementById('stat-chars').textContent = (articleStats.charCount || text.length).toLocaleString();
+  document.getElementById('stat-sentences').textContent = articleStats.sentenceCount || text.split(/[.!?。]\s*/g).filter(Boolean).length;
+  const sentences = text.split(/[.!?。]\s*/g).filter(Boolean);
+  const avgLen = sentences.length > 0 ? Math.round(text.length / sentences.length) : 0;
+  document.getElementById('stat-avg-len').textContent = (articleStats.avgSentenceLength || avgLen) + '자';
+  document.getElementById('stat-paragraphs').textContent = articleStats.paragraphCount || text.split(/\n\s*\n/).filter(Boolean).length;
+
+  // Priority summary
+  const bp = stats.byPriority || {};
+  document.getElementById('summary-p1').textContent = bp[1] || 0;
+  document.getElementById('summary-p2').textContent = bp[2] || 0;
+  document.getElementById('summary-p3').textContent = bp[3] || 0;
+  document.getElementById('summary-p4').textContent = bp[4] || 0;
+  document.getElementById('corrections-total').textContent = '총 ' + (stats.total || corrections.length) + '건';
+
+  // Render highlighted article
+  renderHighlightedArticle(text, corrections);
+
+  // Render correction cards
+  renderCorrectionCards(corrections);
+}
+
+function renderHighlightedArticle(text, corrections) {
+  const container = document.getElementById('highlighted-article');
+  if (corrections.length === 0) {
+    container.textContent = text;
+    return;
+  }
+
+  // Sort corrections by position (start index)
+  const sorted = [...corrections].sort((a, b) => a.startIndex - b.startIndex);
+
+  let html = '';
+  let lastIdx = 0;
+  sorted.forEach((c, i) => {
+    if (c.startIndex > lastIdx) {
+      html += escapeHtml(text.slice(lastIdx, c.startIndex));
+    }
+    const pClass = 'highlight-p' + c.priority;
+    html += `<span class="correction-mark ${pClass}" data-idx="${i}" title="${escapeHtml(c.category || '')}">${escapeHtml(text.slice(c.startIndex, c.endIndex))}</span>`;
+    lastIdx = c.endIndex;
+  });
+  if (lastIdx < text.length) {
+    html += escapeHtml(text.slice(lastIdx));
+  }
+  container.innerHTML = html;
+
+  // Click handlers on marks
+  container.querySelectorAll('.correction-mark').forEach(mark => {
+    mark.addEventListener('click', () => {
+      const idx = parseInt(mark.dataset.idx);
+      expandCard(idx);
+    });
+    mark.addEventListener('mouseenter', () => {
+      const idx = parseInt(mark.dataset.idx);
+      const card = document.querySelector(`.correction-card[data-idx="${idx}"]`);
+      if (card) card.classList.add('ring-2', 'ring-indigo-400');
+    });
+    mark.addEventListener('mouseleave', () => {
+      const idx = parseInt(mark.dataset.idx);
+      const card = document.querySelector(`.correction-card[data-idx="${idx}"]`);
+      if (card) card.classList.remove('ring-2', 'ring-indigo-400');
+    });
+  });
+}
+
+function renderCorrectionCards(corrections) {
+  const container = document.getElementById('corrections-list');
+  if (corrections.length === 0) {
+    container.innerHTML = `
+      <div class="text-center py-12">
+        <div class="w-12 h-12 mx-auto bg-emerald-100 dark:bg-emerald-900/30 rounded-xl flex items-center justify-center mb-3">
+          <i data-lucide="check-circle-2" class="w-6 h-6 text-emerald-500"></i>
+        </div>
+        <p class="text-sm font-medium text-slate-600 dark:text-slate-300">교정 사항이 없습니다</p>
+        <p class="text-xs text-slate-400 mt-1">잘 작성된 기사입니다!</p>
+      </div>`;
+    lucide.createIcons();
+    return;
+  }
+
+  const priorityLabel = { 1: '절대 수정', 2: '강력 권고', 3: '권고', 4: '선택' };
+  const priorityColor = {
+    1: 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300',
+    2: 'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300',
+    3: 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300',
+    4: 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
+  };
+
+  container.innerHTML = corrections.map((c, i) => `
+    <div class="correction-card rounded-lg border border-slate-200 dark:border-slate-700 transition-all cursor-pointer hover:border-slate-300 dark:hover:border-slate-600" data-idx="${i}">
+      <div class="px-3 py-2.5 flex items-start gap-2" onclick="toggleCard(${i})">
+        <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 mt-0.5 ${priorityColor[c.priority] || priorityColor[3]}">${priorityLabel[c.priority] || '권고'}</span>
+        <div class="flex-1 min-w-0">
+          <div class="text-sm font-medium truncate">${escapeHtml(c.original || '')}</div>
+          <div class="text-xs text-slate-400 mt-0.5">${escapeHtml(c.category || '')}</div>
+        </div>
+        <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5 card-chevron transition-transform"></i>
+      </div>
+      <div class="card-expand max-h-0 px-3">
+        <div class="pb-3 space-y-2 text-sm">
+          <div class="flex gap-2">
+            <span class="text-xs text-slate-400 shrink-0 mt-0.5 w-14">수정 전</span>
+            <span class="text-red-600 dark:text-red-400 line-through">${escapeHtml(c.original || '')}</span>
+          </div>
+          <div class="flex gap-2">
+            <span class="text-xs text-slate-400 shrink-0 mt-0.5 w-14">수정 후</span>
+            <span class="text-emerald-600 dark:text-emerald-400 font-medium">${escapeHtml(c.corrected || '')}</span>
+          </div>
+          <div class="flex gap-2">
+            <span class="text-xs text-slate-400 shrink-0 mt-0.5 w-14">사유</span>
+            <span class="text-slate-600 dark:text-slate-300">${escapeHtml(c.reason || '')}</span>
+          </div>
+          ${c.guideRef ? `<button class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1" onclick="event.stopPropagation();openGuideRef('${escapeHtml(c.guideRef)}')">
+            <i data-lucide="book-open" class="w-3 h-3"></i> 가이드 참조
+          </button>` : ''}
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  lucide.createIcons();
+}
+
+function toggleCard(idx) {
+  const card = document.querySelector(`.correction-card[data-idx="${idx}"]`);
+  if (!card) return;
+  const detail = card.querySelector('.card-expand');
+  const chevron = card.querySelector('.card-chevron');
+  const isOpen = detail.style.maxHeight && detail.style.maxHeight !== '0px';
+
+  // Close all
+  document.querySelectorAll('.correction-card .card-expand').forEach(d => { d.style.maxHeight = '0px'; d.style.paddingTop = '0'; });
+  document.querySelectorAll('.correction-card .card-chevron').forEach(c => c.style.transform = '');
+
+  if (!isOpen) {
+    detail.style.maxHeight = detail.scrollHeight + 'px';
+    detail.style.paddingTop = '4px';
+    chevron.style.transform = 'rotate(180deg)';
+    // Highlight in article
+    highlightInArticle(idx);
+  }
+}
+
+function expandCard(idx) {
+  toggleCard(idx);
+  const card = document.querySelector(`.correction-card[data-idx="${idx}"]`);
+  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function highlightInArticle(idx) {
+  // Remove previous pulse
+  document.querySelectorAll('.correction-mark.pulse-anim').forEach(m => m.classList.remove('pulse-anim'));
+  const mark = document.querySelector(`.correction-mark[data-idx="${idx}"]`);
+  if (mark) {
+    mark.classList.add('pulse-anim');
+    mark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => mark.classList.remove('pulse-anim'), 3000);
+  }
+}
+
+// ==================== Dashboard ====================
+function refreshDashboard() {
+  const data = window.LearningModule.getDashboardData();
+  const ov = data.overview || {};
+
+  document.getElementById('dash-total-analyses').textContent = (ov.totalArticles || 0).toLocaleString();
+  document.getElementById('dash-total-corrections').textContent = (ov.totalCorrections || 0).toLocaleString();
+  document.getElementById('dash-improvement').textContent = (ov.improvementRate || 0) + '%';
+
+  // Top Issues
+  const issuesEl = document.getElementById('top-issues');
+  if (data.topIssues && data.topIssues.length > 0) {
+    const max = Math.max(...data.topIssues.map(i => i.count));
+    issuesEl.innerHTML = data.topIssues.map((issue, i) => `
+      <div class="flex items-center gap-3">
+        <span class="text-xs font-semibold text-slate-400 w-5 text-right">${i+1}</span>
+        <div class="flex-1">
+          <div class="flex justify-between text-sm mb-1">
+            <span class="text-slate-600 dark:text-slate-300">${escapeHtml(issue.name)}</span>
+            <span class="text-slate-400 text-xs">${issue.count}건</span>
+          </div>
+          <div class="h-2 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+            <div class="h-full bg-indigo-500 rounded-full bar-animate" style="width:${(issue.count / max * 100).toFixed(1)}%"></div>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  } else {
+    issuesEl.innerHTML = '<div class="text-center py-8 text-sm text-slate-400">분석 데이터가 없습니다</div>';
+  }
+
+  // Category Scores
+  const cs = data.categoryScores || {};
+  ['grammar', 'structure', 'style', 'ethics'].forEach(cat => {
+    const score = cs[cat] || 0;
+    document.getElementById('score-' + cat).textContent = score + '점';
+    setTimeout(() => {
+      document.getElementById('bar-' + cat).style.width = score + '%';
+    }, 100);
+  });
+
+  // Trend Chart
+  const trendEl = document.getElementById('trend-chart');
+  if (data.recentTrend && data.recentTrend.length > 0) {
+    const maxVal = Math.max(...data.recentTrend.map(t => t.corrections));
+    trendEl.innerHTML = data.recentTrend.map(t => {
+      const h = maxVal > 0 ? (t.corrections / maxVal * 100) : 0;
+      return `
+        <div class="flex-1 flex flex-col items-center gap-1">
+          <div class="w-full flex justify-center items-end" style="height:120px">
+            <div class="w-full max-w-[32px] bg-indigo-500 dark:bg-indigo-400 rounded-t bar-animate" style="height:${h}%"></div>
+          </div>
+          <span class="text-[10px] text-slate-400">${escapeHtml(t.date ? t.date.slice(5) : '')}</span>
+        </div>`;
+    }).join('');
+  } else {
+    trendEl.innerHTML = '<div class="text-center w-full py-8 text-sm text-slate-400">분석 데이터가 없습니다</div>';
+  }
+
+  // Badges
+  const badgesEl = document.getElementById('badges-grid');
+  const badgeIcons = {
+    'first-analysis': 'star',
+    'five-articles': 'hash',
+    'ten-articles': 'flame',
+    'grammar-master': 'spell-check',
+    'improving': 'trending-up',
+    'clean-article': 'trophy',
+    'style-pro': 'palette',
+    'ethics-aware': 'shield-check'
+  };
+  const defaultBadges = [
+    { id: 'first-analysis', name: '첫 분석', description: '첫 기사 분석 완료', earned: false },
+    { id: 'five-articles', name: '5건 달성', description: '5건의 기사 분석', earned: false },
+    { id: 'ten-articles', name: '10건 달성', description: '10건의 기사 분석', earned: false },
+    { id: 'grammar-master', name: '맞춤법 마스터', description: '최근 3건 연속 맞춤법 오류 0건', earned: false },
+    { id: 'improving', name: '성장 중!', description: '교정 수 30%+ 감소', earned: false },
+    { id: 'clean-article', name: '완벽한 기사', description: '교정 사항 0건', earned: false },
+    { id: 'style-pro', name: '문체 달인', description: '문체 점수 90+', earned: false },
+    { id: 'ethics-aware', name: '윤리 의식', description: '윤리 점수 95+', earned: false },
+  ];
+  const badgeList = (data.badges && data.badges.length > 0) ? data.badges : defaultBadges;
+  badgesEl.innerHTML = badgeList.map(b => {
+    const icon = badgeIcons[b.id] || 'award';
+    const isEarned = b.earned === true;
+    return `
+      <div class="flex flex-col items-center gap-1 p-2 rounded-lg ${isEarned ? '' : 'opacity-30'}" title="${escapeHtml(b.description || '')}">
+        <div class="w-10 h-10 rounded-xl ${isEarned ? 'bg-indigo-100 dark:bg-indigo-900/30' : 'bg-slate-100 dark:bg-slate-700'} flex items-center justify-center">
+          <i data-lucide="${icon}" class="w-5 h-5 ${isEarned ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'}"></i>
+        </div>
+        <span class="text-[10px] text-center ${isEarned ? 'text-slate-600 dark:text-slate-300 font-medium' : 'text-slate-400'}">${escapeHtml(b.name)}</span>
+      </div>`;
+  }).join('');
+  lucide.createIcons();
+}
+
+// Dashboard actions
+document.getElementById('export-btn').addEventListener('click', () => {
+  const data = window.LearningModule.exportData();
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'newseditor-data.json'; a.click();
+  URL.revokeObjectURL(url);
+  showToast('데이터를 내보냈습니다.', 'success');
+});
+
+document.getElementById('reset-btn').addEventListener('click', () => {
+  if (confirm('모든 학습 데이터를 초기화하시겠습니까? 이 작업은 되돌릴 수 없습니다.')) {
+    window.LearningModule.resetData();
+    refreshDashboard();
+    showToast('데이터가 초기화되었습니다.', 'info');
+  }
+});
+
+// ==================== Guide ====================
+const guideData = {
+  grammar: {
+    title: '1. 문법 / 맞춤법 / 어법',
+    content: `
+<h3 class="text-base font-semibold mt-4 mb-2 text-slate-800 dark:text-slate-200">1.1 자주 틀리는 맞춤법</h3>
+<p class="text-sm text-slate-600 dark:text-slate-300 mb-3"><strong>된/돼 혼동:</strong> '돼'는 '되어'의 줄임말입니다. '돼' 자리에 '되어'를 넣어 자연스러우면 '돼', 아니면 '되'입니다.</p>
+<div class="overflow-x-auto mb-4">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">수정 전</th><th class="px-3 py-2 text-left font-medium">수정 후</th><th class="px-3 py-2 text-left font-medium">판별법</th></tr></thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+<tr><td class="px-3 py-2">최종 선정 돼었다</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">최종 선정 <strong>되었다</strong></td><td class="px-3 py-2 text-slate-400">'되어었다'는 불가</td></tr>
+<tr><td class="px-3 py-2">사업이 잘 돼고 있다</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">사업이 잘 <strong>되고</strong> 있다</td><td class="px-3 py-2 text-slate-400">'되어고'는 불가</td></tr>
+<tr><td class="px-3 py-2">확인이 되야 한다</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">확인이 <strong>돼야</strong> 한다</td><td class="px-3 py-2 text-slate-400">'되어야'는 자연스러움</td></tr>
+</tbody></table></div>
+
+<p class="text-sm text-slate-600 dark:text-slate-300 mb-3"><strong>안/않 혼동:</strong> '안'은 '아니'로, '않'은 '아니하'로 바꿔 테스트합니다.</p>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">1.2 띄어쓰기</h3>
+<div class="overflow-x-auto mb-4">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">수정 전</th><th class="px-3 py-2 text-left font-medium">수정 후</th><th class="px-3 py-2 text-left font-medium">규칙</th></tr></thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+<tr><td class="px-3 py-2">첫번째 행사</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400"><strong>첫 번째</strong> 행사</td><td class="px-3 py-2 text-slate-400">관형사 + 의존명사 띄어쓰기</td></tr>
+<tr><td class="px-3 py-2">100만원대</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400"><strong>100만 원</strong>대</td><td class="px-3 py-2 text-slate-400">'원'은 의존명사</td></tr>
+</tbody></table></div>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">1.3 이중 피동</h3>
+<p class="text-sm text-slate-600 dark:text-slate-300 mb-3">이중 피동은 의도적 선택이 아니라 문법 오류입니다. 반드시 수정합니다.</p>
+<div class="overflow-x-auto mb-4">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">수정 전</th><th class="px-3 py-2 text-left font-medium">수정 후</th></tr></thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+<tr><td class="px-3 py-2">기억에서 잊혀지다</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">기억에서 <strong>잊히다</strong></td></tr>
+<tr><td class="px-3 py-2">성과가 보여지다</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">성과가 <strong>보이다</strong></td></tr>
+<tr><td class="px-3 py-2">'천재'로 불리워졌다</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">'천재'로 <strong>불렸다</strong></td></tr>
+</tbody></table></div>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">1.4 번역투 표현</h3>
+<div class="overflow-x-auto mb-4">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">수정 전</th><th class="px-3 py-2 text-left font-medium">수정 후</th><th class="px-3 py-2 text-left font-medium">유형</th></tr></thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+<tr><td class="px-3 py-2">경찰<strong>에 의해</strong> 진압되었다</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400"><strong>경찰이</strong> 진압했다</td><td class="px-3 py-2 text-slate-400">영어 수동태 직역</td></tr>
+<tr><td class="px-3 py-2">의미<strong>를 가지고 있다</strong></td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">의미<strong>다</strong></td><td class="px-3 py-2 text-slate-400">'have' 직역</td></tr>
+<tr><td class="px-3 py-2">노력하지 않으면 안 된다</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400"><strong>노력해야 한다</strong></td><td class="px-3 py-2 text-slate-400">이중부정 번역투</td></tr>
+</tbody></table></div>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">1.5 외래어 표기법</h3>
+<div class="overflow-x-auto">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">틀린 표기</th><th class="px-3 py-2 text-left font-medium">올바른 표기</th></tr></thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+<tr><td class="px-3 py-2">컨텐츠</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400"><strong>콘텐츠</strong></td></tr>
+<tr><td class="px-3 py-2">까페</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400"><strong>카페</strong></td></tr>
+<tr><td class="px-3 py-2">프리젠테이션</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400"><strong>프레젠테이션</strong></td></tr>
+<tr><td class="px-3 py-2">스케쥴</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400"><strong>스케줄</strong></td></tr>
+</tbody></table></div>`
+  },
+  structure: {
+    title: '2. 기사 구조',
+    content: `
+<h3 class="text-base font-semibold mt-4 mb-2 text-slate-800 dark:text-slate-200">2.1 효과적인 리드 작성법</h3>
+<p class="text-sm text-slate-600 dark:text-slate-300 mb-3">리드는 독자가 가장 먼저 읽는 문장입니다. 핵심 뉴스를 담아야 합니다.</p>
+
+<div class="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-4 mb-3 text-sm">
+<p class="font-medium text-slate-500 mb-1">"Duh Lead" -- 뻔한 리드</p>
+<p class="text-red-500 line-through mb-1">수정 전: "시의회가 월요일 밤 시청에서 회의를 열었다."</p>
+<p class="text-emerald-600 dark:text-emerald-400">수정 후: "시의회가 화요일 회의에서 세금 인상, 새 공원 조성, 도심 주차 제한을 의결했다."</p>
+</div>
+
+<div class="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-4 mb-3 text-sm">
+<p class="font-medium text-slate-500 mb-1">"Buried Lede" -- 핵심 매몰</p>
+<p class="text-red-500 line-through mb-1">수정 전: "어제 서울시청에서 기자회견이 열렸다. 참석자 50명이 모였다. 이 자리에서 시장은 전 구간 무료 버스 운행을 발표했다."</p>
+<p class="text-emerald-600 dark:text-emerald-400">수정 후: "서울시가 내년부터 전 구간 무료 버스를 운행한다. 시장이 어제 기자회견에서 밝혔다."</p>
+</div>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">2.2 헤드라인 수정 원칙</h3>
+<ul class="text-sm text-slate-600 dark:text-slate-300 space-y-1 mb-4 list-disc pl-5">
+<li>제목만 보고 기사 내용을 알 수 있는가?</li>
+<li>본문의 확실성 수준을 정확히 반영하는가?</li>
+<li>주어와 행위가 명확한가?</li>
+</ul>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">2.3 역피라미드 구조</h3>
+<p class="text-sm text-slate-600 dark:text-slate-300 mb-3">스트레이트 기사는 가장 중요한 정보를 먼저, 덜 중요한 정보를 뒤에 배치합니다.</p>
+<div class="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-4 mb-3 text-sm">
+<p class="text-red-500 line-through mb-1">"A지역은 5년간 인구 20% 감소했다. 이런 가운데 정부가 10조 원 신도시 개발을 발표했다."</p>
+<p class="text-emerald-600 dark:text-emerald-400">"정부가 A지역에 10조 원 규모 신도시 개발을 발표했다. A지역은 5년간 인구 20% 감소로 경제가 위축된 상태다."</p>
+</div>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">2.4 인용문 활용법</h3>
+<div class="overflow-x-auto">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">원칙</th><th class="px-3 py-2 text-left font-medium">설명</th></tr></thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+<tr><td class="px-3 py-2">출처를 먼저 밝힌다</td><td class="px-3 py-2 text-slate-600 dark:text-slate-300">인용 전에 누가 말했는지 먼저 밝힘</td></tr>
+<tr><td class="px-3 py-2">맥락을 먼저 제공</td><td class="px-3 py-2 text-slate-600 dark:text-slate-300">인용문 앞에 배경 설명</td></tr>
+<tr><td class="px-3 py-2">단순 팩트는 간접 인용</td><td class="px-3 py-2 text-slate-600 dark:text-slate-300">숫자/일정 등은 직접인용 불필요</td></tr>
+<tr><td class="px-3 py-2">첫 인용 시 소속 명시</td><td class="px-3 py-2 text-slate-600 dark:text-slate-300">취재원의 소속과 직함</td></tr>
+</tbody></table></div>`
+  },
+  style: {
+    title: '3. 문체와 표현',
+    content: `
+<h3 class="text-base font-semibold mt-4 mb-2 text-slate-800 dark:text-slate-200">3.1 군더더기 표현 제거</h3>
+<div class="overflow-x-auto mb-4">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">수정 전</th><th class="px-3 py-2 text-left font-medium">수정 후</th></tr></thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+<tr><td class="px-3 py-2">모집<strong>하고 있다</strong></td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">모집<strong>한다</strong></td></tr>
+<tr><td class="px-3 py-2">한국어를 배우<strong>기 위해</strong> 온 것이다</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">한국어를 <strong>배우러</strong> 온 것이다</td></tr>
+</tbody></table></div>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">3.2 겹말(동어반복) 제거</h3>
+<div class="overflow-x-auto mb-4">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">수정 전</th><th class="px-3 py-2 text-left font-medium">수정 후</th><th class="px-3 py-2 text-left font-medium">이유</th></tr></thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+<tr><td class="px-3 py-2">과반수 <strong>이상</strong></td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">과반수</td><td class="px-3 py-2 text-slate-400">'과(過)'가 이미 '넘는'</td></tr>
+<tr><td class="px-3 py-2"><strong>거의</strong> 대부분</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">대부분</td><td class="px-3 py-2 text-slate-400">'대부분'이 이미 '거의 전부'</td></tr>
+<tr><td class="px-3 py-2">역전 <strong>앞</strong></td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">역 앞</td><td class="px-3 py-2 text-slate-400">'전(前)'이 이미 '앞'</td></tr>
+</tbody></table></div>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">3.3 구체적으로 쓰기</h3>
+<div class="overflow-x-auto mb-4">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">수정 전</th><th class="px-3 py-2 text-left font-medium">수정 후</th></tr></thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+<tr><td class="px-3 py-2">사고는 <strong>두 시쯤</strong> 발생했다</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">사고는 <strong>오후 2시 11분</strong>에 발생했다</td></tr>
+<tr><td class="px-3 py-2">해수면이 <strong>많이</strong> 상승했다</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">해수면이 <strong>OOcm</strong> 상승했다</td></tr>
+</tbody></table></div>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">3.4 능동태 활용</h3>
+<p class="text-sm text-slate-600 dark:text-slate-300 mb-3">행위 주체를 명확히 밝히세요. 수동태는 '누가'를 숨깁니다.</p>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">3.5 상투적 표현 대체</h3>
+<div class="overflow-x-auto mb-4">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">상투적 표현</th><th class="px-3 py-2 text-left font-medium">대체 표현</th></tr></thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+<tr><td class="px-3 py-2">대책 마련<strong>에 나섰다</strong></td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">대책을 <strong>마련한다</strong></td></tr>
+<tr><td class="px-3 py-2"><strong>파문이 일고 있다</strong></td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400">여야 모두 비판의 목소리를 높이고 있다</td></tr>
+</tbody></table></div>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">3.6 문장 길이 조절</h3>
+<p class="text-sm text-slate-600 dark:text-slate-300 mb-3"><strong>한 문장 50자 이내, 어절 8개 이하가 최적입니다.</strong></p>
+<div class="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-4 mb-3 text-sm">
+<p class="text-red-500 line-through mb-2">수정 전: "정부는 올해 경제성장률 전망치를 2.6%에서 2.2%로 하향 조정했는데, 이는 글로벌 공급망 교란과 원자재 가격 상승..."</p>
+<p class="text-emerald-600 dark:text-emerald-400">수정 후: "정부는 올해 성장률 전망을 2.6%에서 2.2%로 낮췄다. 공급망 교란과 원자재 가격 상승, 주요국 긴축이 수출을 끌어내렸다. 특히 반도체 업황 부진의 영향이 크다."</p>
+</div>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">3.7 전문용어 쉽게 풀기</h3>
+<p class="text-sm text-slate-600 dark:text-slate-300">독자 수준은 중학교 2학년~고등학교 2학년을 기준으로 합니다.</p>`
+  },
+  ethics: {
+    title: '4. 보도 윤리와 정확성',
+    content: `
+<h3 class="text-base font-semibold mt-4 mb-2 text-slate-800 dark:text-slate-200">4.1 사실 확인 체크리스트</h3>
+<ul class="text-sm text-slate-600 dark:text-slate-300 space-y-1 mb-4 list-disc pl-5">
+<li>인명, 직함, 날짜, 장소, 숫자를 이중 확인(double-check)했는가?</li>
+<li>출처가 명확한가? ('~것으로 알려졌다'는 출처를 숨기는 표현)</li>
+<li>통계를 인용할 때 조사 기관, 기간, 표본 범위를 명시했는가?</li>
+<li>부분적 사실을 전체인 것처럼 확대하지 않았는가?</li>
+</ul>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">4.2 균형 잡힌 보도</h3>
+<div class="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-4 mb-4 text-sm">
+<p class="text-red-500 line-through mb-1">"이번 법안은 반드시 통과돼야 한다"고 밝혔다. (한쪽만)</p>
+<p class="text-emerald-600 dark:text-emerald-400">A당은 "통과돼야 한다"고, B당은 "졸속 입법 우려"라며 반대 입장을 밝혔다.</p>
+</div>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">4.3 인권 보호 원칙</h3>
+<p class="text-sm font-medium text-slate-700 dark:text-slate-200 mb-2">무죄추정 원칙</p>
+<div class="overflow-x-auto mb-4">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">수정 전</th><th class="px-3 py-2 text-left font-medium">수정 후</th></tr></thead>
+<tbody><tr><td class="px-3 py-2 text-red-500"><strong>살인범</strong> 김모씨(35)는</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400"><strong>살인 혐의로 체포된</strong> 김모씨(35)는</td></tr></tbody>
+</table></div>
+
+<p class="text-sm font-medium text-slate-700 dark:text-slate-200 mb-2">차별 표현 대체</p>
+<div class="overflow-x-auto mb-4">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">수정 전</th><th class="px-3 py-2 text-left font-medium">수정 후</th></tr></thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+<tr><td class="px-3 py-2">장님</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400"><strong>시각장애인</strong></td></tr>
+<tr><td class="px-3 py-2">불법 체류자</td><td class="px-3 py-2 text-emerald-600 dark:text-emerald-400"><strong>미등록 체류자</strong></td></tr>
+</tbody></table></div>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">4.4 출처 표기와 인용 원칙</h3>
+<ul class="text-sm text-slate-600 dark:text-slate-300 space-y-1 list-disc pl-5">
+<li>통신기사 출처 반드시 명시: "(뉴스1)", "(뉴시스)" 등</li>
+<li>실명 취재원 우선. 익명 시 이유와 직위 표기</li>
+<li>보도자료 그대로 기사화 금지 -- 기자의 검증과 재구성 필수</li>
+</ul>`
+  },
+  boundary: {
+    title: '5. 스타일과 오류의 경계',
+    content: `
+<h3 class="text-base font-semibold mt-4 mb-2 text-slate-800 dark:text-slate-200">5.1 "틀린 것"과 "다른 것"을 구분하기</h3>
+<p class="text-sm text-slate-600 dark:text-slate-300 mb-3">편집 과정에서 가장 중요한 판단은 <strong>"이것이 오류인가, 아니면 이 기자의 스타일인가?"</strong>입니다.</p>
+
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+<div class="bg-red-50 dark:bg-red-900/20 rounded-lg p-4">
+<p class="text-sm font-semibold text-red-700 dark:text-red-300 mb-2">반드시 수정 (스타일이 아닌 것)</p>
+<ul class="text-sm text-red-600 dark:text-red-400 space-y-1 list-disc pl-5">
+<li>맞춤법 오류</li><li>사실 관계 오류</li><li>이중 피동</li><li>주어-서술어 불일치</li><li>인권 침해 표현</li>
+</ul></div>
+<div class="bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-4">
+<p class="text-sm font-semibold text-emerald-700 dark:text-emerald-300 mb-2">존중 가능 (스타일일 수 있는 것)</p>
+<ul class="text-sm text-emerald-600 dark:text-emerald-400 space-y-1 list-disc pl-5">
+<li>문장 길이 선택</li><li>종결 어미 패턴</li><li>리드 유형 선택</li><li>비유, 대조 등 수사적 장치</li>
+</ul></div>
+</div>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">5.2 수정 우선순위 체계</h3>
+<div class="overflow-x-auto">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">우선순위</th><th class="px-3 py-2 text-left font-medium">영역</th><th class="px-3 py-2 text-left font-medium">스타일 관계</th></tr></thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+<tr><td class="px-3 py-2"><span class="px-1.5 py-0.5 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 rounded text-xs font-semibold">1순위</span></td><td class="px-3 py-2">팩트/인권/맞춤법</td><td class="px-3 py-2 text-slate-400">스타일 무관, 반드시 수정</td></tr>
+<tr><td class="px-3 py-2"><span class="px-1.5 py-0.5 bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 rounded text-xs font-semibold">2순위</span></td><td class="px-3 py-2">어법/출처</td><td class="px-3 py-2 text-slate-400">기자 스타일에 맞춤</td></tr>
+<tr><td class="px-3 py-2"><span class="px-1.5 py-0.5 bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300 rounded text-xs font-semibold">3순위</span></td><td class="px-3 py-2">구조/간결화</td><td class="px-3 py-2 text-slate-400">충돌 시 스타일 우선</td></tr>
+<tr><td class="px-3 py-2"><span class="px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded text-xs font-semibold">4순위</span></td><td class="px-3 py-2">어휘/표현</td><td class="px-3 py-2 text-slate-400">스타일 완전 존중</td></tr>
+</tbody></table></div>
+
+<div class="mt-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4 text-sm text-amber-800 dark:text-amber-200">
+<strong>과잉교정 경고:</strong> "정확한 것을 실수로 착각하고 수정"하면 기자 고유 스타일을 파괴합니다. "내가 이렇게 안 쓰겠다"는 수정 이유가 아닙니다.
+</div>`
+  },
+  collaboration: {
+    title: '6. 편집자와의 협업',
+    content: `
+<h3 class="text-base font-semibold mt-4 mb-2 text-slate-800 dark:text-slate-200">6.1 편집 데스크의 수정을 이해하기</h3>
+<p class="text-sm text-slate-600 dark:text-slate-300 mb-3">편집의 기본 철학은 <strong>"최소 개입 원칙"</strong>입니다.</p>
+<blockquote class="border-l-4 border-indigo-300 dark:border-indigo-600 pl-4 py-2 my-3 text-sm italic text-slate-500 dark:text-slate-400">
+"절대적으로 최소한의 수정만 한다. 모든 글과 모든 기자는 다른 접근법을 요구한다." -- Scott Stossel, The Atlantic 편집장
+</blockquote>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">6.2 수정 수용과 거부의 기준</h3>
+<div class="grid grid-cols-3 gap-3 mb-4">
+<div class="bg-indigo-50 dark:bg-indigo-900/20 rounded-lg p-3 text-center">
+<div class="text-2xl font-bold text-indigo-600 dark:text-indigo-400">30-50%</div>
+<div class="text-xs text-slate-500 mt-1">그대로 수용</div>
+</div>
+<div class="bg-amber-50 dark:bg-amber-900/20 rounded-lg p-3 text-center">
+<div class="text-2xl font-bold text-amber-600 dark:text-amber-400">~30%</div>
+<div class="text-xs text-slate-500 mt-1">대안 제시</div>
+</div>
+<div class="bg-rose-50 dark:bg-rose-900/20 rounded-lg p-3 text-center">
+<div class="text-2xl font-bold text-rose-600 dark:text-rose-400">~20%</div>
+<div class="text-xs text-slate-500 mt-1">원문 유지</div>
+</div>
+</div>
+<p class="text-sm text-slate-600 dark:text-slate-300 mb-3"><strong>반드시 거부해야 하는 수정:</strong> 사실 오류를 도입하는 수정, 기사의 핵심 의미를 왜곡하는 수정</p>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">6.3 나쁜 편집의 경고 신호</h3>
+<ol class="text-sm text-slate-600 dark:text-slate-300 space-y-1 list-decimal pl-5">
+<li>합의 없는 주제 할당</li>
+<li>소통 단절: 편집 과정에서 장기간 침묵</li>
+<li>끝없는 수정 반복 (9번 이상은 과도)</li>
+</ol>`
+  },
+  genre: {
+    title: '7. 장르별 스타일 가이드',
+    content: `
+<div class="overflow-x-auto">
+<table class="w-full text-sm border-collapse">
+<thead><tr class="bg-slate-100 dark:bg-slate-700"><th class="px-3 py-2 text-left font-medium">장르</th><th class="px-3 py-2 text-left font-medium">스타일 자유도</th><th class="px-3 py-2 text-left font-medium">핵심 원칙</th></tr></thead>
+<tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+<tr><td class="px-3 py-2 font-medium">스트레이트 뉴스</td><td class="px-3 py-2">최소</td><td class="px-3 py-2 text-slate-600 dark:text-slate-300">기자의 성격은 보이지 않아야. 정확/간결/명확</td></tr>
+<tr><td class="px-3 py-2 font-medium">피처 기사</td><td class="px-3 py-2">높음</td><td class="px-3 py-2 text-slate-600 dark:text-slate-300">서술적/감성적 목소리 허용. 사실 검증은 필수</td></tr>
+<tr><td class="px-3 py-2 font-medium">칼럼/논평</td><td class="px-3 py-2">최대</td><td class="px-3 py-2 text-slate-600 dark:text-slate-300">칼럼니스트의 목소리 = 독자와의 계약</td></tr>
+<tr><td class="px-3 py-2 font-medium">탐사보도</td><td class="px-3 py-2">중간</td><td class="px-3 py-2 text-slate-600 dark:text-slate-300">팩트 검증이 모든 문체적 고려에 우선</td></tr>
+</tbody></table></div>`
+  },
+  voice: {
+    title: '8. 나만의 문체 발전시키기',
+    content: `
+<h3 class="text-base font-semibold mt-4 mb-2 text-slate-800 dark:text-slate-200">8.1 기본기 위에 개성을 쌓기</h3>
+<blockquote class="border-l-4 border-indigo-300 dark:border-indigo-600 pl-4 py-2 my-3 text-sm italic text-slate-500 dark:text-slate-400">
+"기술이 체화되면 문체는 얼마든지 바꿀 수 있다." -- 박종인 기자
+</blockquote>
+<p class="text-sm text-slate-600 dark:text-slate-300 mb-3">박종인 기자의 글쓰기 3원칙:</p>
+<ol class="text-sm text-slate-600 dark:text-slate-300 space-y-1 list-decimal pl-5 mb-4">
+<li><strong>쉬움</strong>: 글은 문자로 옮긴 말</li>
+<li><strong>짧음</strong>: 단문이 리듬을 만든다</li>
+<li><strong>팩트</strong>: '굉장히 아름답다'가 아니라 아름다운 이유를 쓴다</li>
+</ol>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">8.2 목소리는 "발견"하는 것</h3>
+<blockquote class="border-l-4 border-indigo-300 dark:border-indigo-600 pl-4 py-2 my-3 text-sm italic text-slate-500 dark:text-slate-400">
+"인공적 제약, 기대, 뉴스룸의 유령들을 걷어내면 목소리가 저절로 나타난다." -- The Open Notebook
+</blockquote>
+
+<h3 class="text-base font-semibold mt-6 mb-2 text-slate-800 dark:text-slate-200">8.3 "초콜릿 칩"을 지키기</h3>
+<p class="text-sm text-slate-600 dark:text-slate-300 mb-3">Scott Stossel은 기사에서 독자 참여를 유지하는 핵심 요소를 <strong>"초콜릿 칩"</strong>이라 부릅니다 -- 인상적 인용문, 폭로적 문장, 분석적 통찰.</p>
+<ul class="text-sm text-slate-600 dark:text-slate-300 space-y-1 list-disc pl-5">
+<li>편집 시 이 요소들을 먼저 식별하고 절대 제거하지 않습니다</li>
+<li>구조 수정은 해도, 기자의 가장 강력한 표현은 보존합니다</li>
+<li>이것이 "기자 스타일 존중"의 실질적 구현입니다</li>
+</ul>`
+  }
+};
+
+function renderGuide(highlightSection) {
+  const container = document.getElementById('guide-content');
+  let html = '';
+  for (const [key, section] of Object.entries(guideData)) {
+    const isActive = highlightSection === key;
+    html += `<div id="guide-${key}" class="guide-section mb-8 pb-6 border-b border-slate-200 dark:border-slate-700 last:border-0 rounded-lg px-3 py-2 ${isActive ? 'active-guide' : ''}">
+      <h2 class="text-lg font-bold text-slate-800 dark:text-slate-100 mb-3">${section.title}</h2>
+      ${section.content}
+    </div>`;
+  }
+  container.innerHTML = html;
+
+  // Update TOC active state
+  document.querySelectorAll('.guide-toc-link').forEach(link => {
+    link.classList.remove('bg-indigo-50', 'dark:bg-indigo-900/20', 'text-indigo-600', 'dark:text-indigo-400', 'font-medium');
+    if (link.dataset.section === highlightSection) {
+      link.classList.add('bg-indigo-50', 'dark:bg-indigo-900/20', 'text-indigo-600', 'dark:text-indigo-400', 'font-medium');
+    }
+  });
+
+  if (highlightSection) {
+    setTimeout(() => {
+      const el = document.getElementById('guide-' + highlightSection);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 100);
+  }
+}
+
+// Guide TOC navigation
+document.querySelectorAll('.guide-toc-link').forEach(link => {
+  link.addEventListener('click', e => {
+    e.preventDefault();
+    renderGuide(link.dataset.section);
+  });
+});
+
+// Guide search
+document.getElementById('guide-search').addEventListener('input', function() {
+  const q = this.value.trim().toLowerCase();
+  if (!q) {
+    renderGuide();
+    return;
+  }
+  // Highlight sections containing the query
+  const container = document.getElementById('guide-content');
+  container.querySelectorAll('.guide-section').forEach(section => {
+    if (section.textContent.toLowerCase().includes(q)) {
+      section.style.display = '';
+      // Simple highlight
+      section.classList.add('active-guide');
+    } else {
+      section.style.display = 'none';
+      section.classList.remove('active-guide');
+    }
+  });
+});
+
+// Open guide from correction card
+function openGuideRef(ref) {
+  // Map ruleId to guide section via LearningModule if available
+  let section = ref;
+  if (window.LearningModule.getGuideReference) {
+    try {
+      const guideRef = window.LearningModule.getGuideReference(ref);
+      if (guideRef && guideRef.section) section = guideRef.section;
+    } catch(e) {}
+  }
+  switchTab('guide');
+  setTimeout(() => renderGuide(section), 100);
+}
+
+// ==================== Toast ====================
+function showToast(msg, type) {
+  const container = document.getElementById('toast-container');
+  const colors = {
+    success: 'bg-emerald-600',
+    warning: 'bg-amber-600',
+    info: 'bg-indigo-600',
+    error: 'bg-red-600'
+  };
+  const icons = {
+    success: 'check-circle-2',
+    warning: 'alert-triangle',
+    info: 'info',
+    error: 'alert-circle'
+  };
+  const toast = document.createElement('div');
+  toast.className = `toast-enter flex items-center gap-2 px-4 py-3 rounded-lg shadow-lg text-white text-sm ${colors[type] || colors.info}`;
+  toast.innerHTML = `<i data-lucide="${icons[type] || icons.info}" class="w-4 h-4"></i><span>${msg}</span>`;
+  container.appendChild(toast);
+  lucide.createIcons({ nodes: [toast] });
+  setTimeout(() => {
+    toast.classList.remove('toast-enter');
+    toast.classList.add('toast-exit');
+    setTimeout(() => toast.remove(), 300);
+  }, 3000);
+}
+
+// ==================== Init ====================
+document.addEventListener('DOMContentLoaded', () => {
+  lucide.createIcons();
+  renderGuide();
+});
+// Also init icons now in case DOM is already ready
+if (document.readyState !== 'loading') {
+  lucide.createIcons();
+  renderGuide();
+}
+
+// ==================== Utility ====================
+function escapeHtml(str) {
+  if (!str) return '';
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
